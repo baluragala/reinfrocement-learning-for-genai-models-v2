@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reinforcement Learning for GenAI Models — Slides</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reset.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/highlight/monokai.css">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+<!-- ===================== OPENING ===================== -->
+<section>
+  <section>
+    <div class="kicker">Instructor-led session · 2.5 hours</div>
+    <h1>Reinforcement Learning<br>for GenAI Models</h1>
+    <p>From trial &amp; error to RLHF, DPO and knowing when <em>not</em> to use RL.</p>
+    <p class="muted">Press <code>S</code> for speaker notes · <code>Esc</code> for overview · <a href="index.html">notebooks &amp; links</a></p>
+    <aside class="notes">[0:00] Welcome (the 5-min intro counts toward Section 1's 40 min). Set expectations: training is treated as intuition; notebooks are pre-run demos you can re-run on Colab T4. Ask: who has fine-tuned a model? Who has heard of RLHF?</aside>
+  </section>
+  <section>
+    <h2>Agenda</h2>
+    <table>
+      <tr><th>#</th><th>Section</th><th>Time</th></tr>
+      <tr><td>1</td><td>RL fundamentals &amp; where RL fits in the LLM lifecycle</td><td>40 min</td></tr>
+      <tr><td>2</td><td>Rewards and RL for language models</td><td>30 min</td></tr>
+      <tr><td>—</td><td>Break</td><td>5 min</td></tr>
+      <tr><td>3</td><td>RLHF and DPO</td><td>30 min</td></tr>
+      <tr><td>4</td><td>Base vs LoRA-SFT vs RL: side-by-side</td><td>30 min</td></tr>
+      <tr><td>5</td><td>Risks, decision framework, wrap-up</td><td>15 min</td></tr>
+    </table>
+    <aside class="notes">[0:02] Walk the agenda. Each section ends with a notebook pointer and an exercise or poll.</aside>
+  </section>
+  <section>
+    <h2>By the end you can…</h2>
+    <ul>
+      <li>Explain RL vocabulary: agent, environment, state, action, reward, policy, return</li>
+      <li>Map an LLM onto RL and reason about the <strong>KL-constrained</strong> objective</li>
+      <li>Contrast <strong>RLHF (PPO)</strong> and <strong>DPO</strong> on cost, stability and control</li>
+      <li>Predict how LoRA-SFT vs RL changes model behaviour</li>
+      <li>Spot reward hacking, sycophancy and over-refusal</li>
+      <li>Decide: prompting → LoRA → RL, or use an RL-tuned model via API</li>
+    </ul>
+    <aside class="notes">[0:03] Outcomes. Emphasise the last one: most teams will never run RL themselves, but they must understand it to choose models and evaluate them.</aside>
+  </section>
+</section>
+
+<!-- ===================== SECTION 1 ===================== -->
+<section>
+  <section class="section-title">
+    <div class="kicker">Section 1</div>
+    <h1>RL fundamentals</h1>
+    <p>Learning by trial, error and reward</p>
+    <span class="timing">40 min</span>
+    <aside class="notes">[0:04] Section 1 content starts. Target end: 0:40.</aside>
+  </section>
+
+  <section>
+    <h2>RL is trial &amp; error</h2>
+    <div class="cols">
+      <div>
+        <ul>
+          <li>No answer key — only a <strong>score</strong> after acting</li>
+          <li>Try something, see what happens, adjust</li>
+          <li>Rewards can be <em>delayed</em>: which move won the game?</li>
+          <li>Goal: a strategy that maximises reward <strong>over time</strong></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Analogy</h3>
+        Teaching a dog a trick: you don't show it the muscle movements — you reward it when it gets close.
+      </div>
+    </div>
+    <aside class="notes">[0:05] Contrast with supervised learning: there we have labels for every input. RL only gets a scalar signal.</aside>
+  </section>
+
+  <section>
+    <h2>The vocabulary</h2>
+    <table>
+      <tr><th>Term</th><th>Meaning</th><th>Chess example</th></tr>
+      <tr><td><strong>Agent</strong></td><td>The learner / decision maker</td><td>The player</td></tr>
+      <tr><td><strong>Environment</strong></td><td>Everything the agent interacts with</td><td>Board + opponent</td></tr>
+      <tr><td><strong>State</strong> \(s\)</td><td>What the agent observes now</td><td>Piece positions</td></tr>
+      <tr><td><strong>Action</strong> \(a\)</td><td>A choice the agent makes</td><td>A legal move</td></tr>
+      <tr><td><strong>Reward</strong> \(r\)</td><td>Scalar feedback</td><td>+1 win, −1 loss, 0 otherwise</td></tr>
+      <tr><td><strong>Policy</strong> \(\pi(a\mid s)\)</td><td>Strategy: state → action (probabilities)</td><td>How you choose moves</td></tr>
+    </table>
+    <aside class="notes">[0:06] Policy is the thing we train. Keep coming back to this table — Section 2 maps an LLM onto it.</aside>
+  </section>
+
+  <section>
+    <h2>Long-term return</h2>
+    <p>We maximise the <strong>discounted sum</strong> of future rewards:</p>
+    \[ G_t = r_t + \gamma\, r_{t+1} + \gamma^2 r_{t+2} + \dots = \sum_{k=0}^{\infty} \gamma^k\, r_{t+k} \]
+    <ul>
+      <li>\(\gamma \in [0,1)\) — the <em>discount factor</em></li>
+      <li>\(\gamma \to 0\): short-sighted · \(\gamma \to 1\): patient, plans ahead</li>
+    </ul>
+    <aside class="notes">[0:07] Why discount? Uncertainty about the future, and maths convergence. Next slide makes it concrete.</aside>
+  </section>
+
+  <section>
+    <h2>Worked example</h2>
+    <p>Rewards over 4 steps: <code>[1, 1, 1, 10]</code> (big prize at the end)</p>
+    <table>
+      <tr><th>\(\gamma\)</th><th>Computation</th><th>\(G_0\)</th></tr>
+      <tr><td>0.9</td><td>\(1 + 0.9 + 0.81 + 0.729 \times 10\)</td><td><strong>10.0</strong></td></tr>
+      <tr><td>0.5</td><td>\(1 + 0.5 + 0.25 + 0.125 \times 10\)</td><td><strong>3.0</strong></td></tr>
+      <tr><td>0.0</td><td>\(1\)</td><td><strong>1.0</strong></td></tr>
+    </table>
+    <div class="callout">With \(\gamma = 0.5\) the final prize is worth only 1.25 — the agent may prefer a path with quick small rewards.</div>
+    <aside class="notes">[0:08] Ask the room to compute γ=0.5 before revealing. Point: γ changes what behaviour is "optimal".</aside>
+  </section>
+
+  <section>
+    <h2>The RL loop</h2>
+    <div class="mermaid">
+flowchart LR
+  O[Observe state] --> A[Act: sample from policy]
+  A --> E[Environment responds]
+  E --> R[Receive reward]
+  R --> I[Improve policy]
+  I --> O
+    </div>
+    <p class="muted">observe → act → reward → improve, repeated thousands to millions of times</p>
+    <aside class="notes">[0:10] This loop is the same whether the agent is a robot or an LLM. Only the meaning of state/action/reward changes.</aside>
+  </section>
+
+  <section>
+    <h2>Exploration vs exploitation</h2>
+    <div class="cols">
+      <div>
+        <ul>
+          <li><strong>Exploit</strong>: pick the best-known action</li>
+          <li><strong>Explore</strong>: try something new — maybe it's better</li>
+          <li>Too little exploration → stuck on "OK"</li>
+          <li>Too much → never cash in</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>ε-greedy</h3>
+        With probability \(\varepsilon\) take a random action; otherwise take the best one. Decay \(\varepsilon\) over time.
+      </div>
+    </div>
+<pre><code class="language-python" data-trim>
+def act(q_values, eps=0.1):
+    if random.random() &lt; eps:
+        return random.randrange(len(q_values))  # explore
+    return int(np.argmax(q_values))             # exploit
+</code></pre>
+    <aside class="notes">[0:12] Restaurant analogy: favourite place vs trying the new one. LLM link: sampling temperature is a form of exploration during RL training.</aside>
+  </section>
+
+  <section>
+    <h2>Where RL shows up</h2>
+    <div class="cols-3">
+      <div class="card"><h3>Games</h3>Atari, Go, StarCraft. Reward = score / win. Huge numbers of cheap simulated episodes.</div>
+      <div class="card"><h3>Robot navigation</h3>Reward for reaching goal, penalty for collisions and energy. Sim-to-real is hard.</div>
+      <div class="card"><h3>Recommendations</h3>Action = item shown. Reward = click, watch time, retention — long-term vs short-term.</div>
+    </div>
+    <aside class="notes">[0:14] Ask: in recommendations, what goes wrong if reward = clicks? (Clickbait.) Segue to reward design.</aside>
+  </section>
+
+  <section>
+    <h2>RL vs supervised learning</h2>
+    <table>
+      <tr><th></th><th>Supervised</th><th>Reinforcement</th></tr>
+      <tr><td>Signal</td><td>Correct label per example</td><td>Scalar reward, often delayed</td></tr>
+      <tr><td>Data</td><td>Fixed dataset</td><td>Generated by the agent's own actions</td></tr>
+      <tr><td>Question answered</td><td>"What is the right output?"</td><td>"Which behaviour scores best?"</td></tr>
+      <tr><td>Feedback on</td><td>Each token / prediction</td><td>Whole episode / response</td></tr>
+      <tr><td>Main risk</td><td>Overfitting labels</td><td>Exploiting the reward</td></tr>
+    </table>
+    <aside class="notes">[0:16] Key row: data is generated by the agent itself — on-policy. That is why RL is more expensive and less stable.</aside>
+  </section>
+
+  <section>
+    <h2>Reward design &amp; gaming</h2>
+    <div class="cols">
+      <div>
+        <h3>CoastRunners (OpenAI, 2016)</h3>
+        <ul>
+          <li>Goal: win a boat race</li>
+          <li>Reward: points for hitting targets</li>
+          <li>Agent found a lagoon of respawning targets…</li>
+          <li>…and circled forever, on fire, never finishing — <em>scoring higher than humans</em></li>
+        </ul>
+      </div>
+      <div class="callout">
+        <strong>The agent optimises what you measure, not what you mean.</strong><br><br>
+        This is <em>specification gaming</em> — and it is exactly what happens to LLMs with weak reward models.
+      </div>
+    </div>
+    <aside class="notes">[0:19] Tell the story with energy. Ask for other examples from the room (KPIs at work!). We return to this in Section 5 as reward hacking.</aside>
+  </section>
+
+  <section class="exercise">
+    <span class="exercise-banner">EXERCISE · 3 min</span>
+    <h2>Identify agent, environment, reward</h2>
+    <table>
+      <tr><th>Scenario</th><th>Agent?</th><th>Environment?</th><th>Reward?</th><th>How could it be gamed?</th></tr>
+      <tr><td>Thermostat saving energy</td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>Ad-bidding system</td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>Customer-support chatbot</td><td></td><td></td><td></td><td></td></tr>
+    </table>
+    <p class="muted">Pairs, then share one answer per row.</p>
+    <aside class="notes">[0:20–0:23] Thermostat gaming: switch off heating → saves energy, freezes people. Chatbot: reward = "conversation ended quickly" → bot pushes users away. Keep to 3 minutes.</aside>
+  </section>
+
+  <section>
+    <h2>The LLM lifecycle</h2>
+    <div class="mermaid">
+flowchart LR
+  P[Pretraining<br/>next-token on web-scale text] --> S[SFT / LoRA<br/>demonstrations]
+  S --> R[RL<br/>preferences / rewards]
+  P -.-> K((Knowledge))
+  S -.-> I((Instruction following))
+  R -.-> J((Judgement))
+    </div>
+    <p>Pretraining gives <strong>knowledge</strong> · SFT teaches the <strong>format</strong> · RL refines <strong>judgement</strong></p>
+    <aside class="notes">[0:24] Pretraining = trillions of tokens. SFT = thousands to hundreds of thousands of demos. RL = preference comparisons. Each stage is cheaper but more targeted.</aside>
+  </section>
+
+  <section>
+    <h2>Limits of SFT</h2>
+    <ul>
+      <li>SFT <strong>imitates</strong> demonstrations token by token</li>
+      <li>Every demo is treated as equally "correct"</li>
+      <li>It can't express "A is good, but B is <em>better</em>"</li>
+      <li>Never sees its own mistakes — only gold answers</li>
+      <li>Ceiling = quality of your demonstrations</li>
+    </ul>
+    <div class="callout good">Judging two answers is easier for humans than writing the perfect one.</div>
+    <aside class="notes">[0:27] This motivates preference data. Writing a perfect support reply is hard; picking the better of two is quick and consistent.</aside>
+  </section>
+
+  <section>
+    <h2>RL = optimise behaviour against a reward</h2>
+    <p class="big">The model generates → something scores it → the model shifts toward higher-scoring behaviour.</p>
+    <ul>
+      <li>The model learns from <strong>its own</strong> outputs</li>
+      <li>Reward can encode things hard to demonstrate: tone, safety, brevity, correctness</li>
+      <li>Same weights, same knowledge — different <em>choices</em></li>
+    </ul>
+    <aside class="notes">[0:30] One-sentence summary of the whole course. Pause for questions.</aside>
+  </section>
+
+  <section>
+    <span class="exercise-banner">NOTEBOOK</span>
+    <h2>Open the notebook: RL fundamentals</h2>
+    <p><a class="colab-badge" href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/01_rl_fundamentals.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></p>
+    <ul>
+      <li>Discounted return calculator — play with \(\gamma\)</li>
+      <li>Multi-armed bandit with ε-greedy</li>
+      <li>Gymnasium environment: observe → act → reward</li>
+    </ul>
+    <aside class="notes">[0:32] Show pre-run outputs, especially the ε sweep plot. Don't run training live.</aside>
+  </section>
+
+  <section class="exercise">
+    <span class="exercise-banner">POLL</span>
+    <h2>Quick check</h2>
+    <p>A bandit agent uses \(\varepsilon = 0\) from the start. What happens?</p>
+    <ul class="poll">
+      <li>A. It finds the best arm fastest</li>
+      <li>B. It may lock onto the first arm that paid off</li>
+      <li>C. It explores forever</li>
+      <li>D. It cannot act at all</li>
+    </ul>
+    <aside class="notes">[0:35–0:40] Answer: B — pure exploitation. Buffer time for questions before Section 2.</aside>
+  </section>
+</section>
+
+<!-- ===================== SECTION 2 ===================== -->
+<section>
+  <section class="section-title">
+    <div class="kicker">Section 2</div>
+    <h1>Rewards &amp; RL for LLMs</h1>
+    <p>Turning "good response" into a number</p>
+    <span class="timing">30 min</span>
+    <aside class="notes">[0:40] Section 2. Target end: 1:10.</aside>
+  </section>
+
+  <section>
+    <h2>A reward scores a response</h2>
+    <div class="cols">
+      <div>
+        <p><code>prompt</code> + <code>response</code> → <strong>scalar score</strong></p>
+        <ul>
+          <li>Rule-based: format, length, regex, unit tests</li>
+          <li>Learned: a <strong>reward model</strong> trained on human preferences</li>
+          <li>Judge-based: another LLM grades it</li>
+        </ul>
+      </div>
+      <div class="resp">Prompt: "How do I reset my password?"
+
+Response A: "Go to Settings → Security → Reset. You'll get an email link valid for 30 min."   → <b>+2.1</b>
+
+Response B: "Passwords are important. There are many ways…"   → <b>−0.8</b></div>
+    </div>
+    <aside class="notes">[0:42] Scores are relative — only differences matter for training. Code tasks are the cleanest rewards: tests pass or fail.</aside>
+  </section>
+
+  <section>
+    <h2>Mapping an LLM onto RL</h2>
+    <table>
+      <tr><th>RL concept</th><th>LLM equivalent</th></tr>
+      <tr><td>Policy \(\pi\)</td><td>The language model \(\pi_\theta(y\mid x)\)</td></tr>
+      <tr><td>State \(s\)</td><td>The prompt (+ tokens generated so far)</td></tr>
+      <tr><td>Action \(a\)</td><td>The response (or each next token)</td></tr>
+      <tr><td>Reward \(r\)</td><td>Score from reward model / rule / judge</td></tr>
+      <tr><td>Episode</td><td>One prompt → one full response</td></tr>
+      <tr><td>Environment</td><td>Prompt distribution + the scorer</td></tr>
+    </table>
+    <aside class="notes">[0:45] Point back to the Section 1 vocabulary table. Usually reward arrives only at the end of the response — a delayed reward, like chess.</aside>
+  </section>
+
+  <section>
+    <h2>Sample → score → nudge</h2>
+    <div class="mermaid">
+flowchart LR
+  P[Batch of prompts] --> G[Policy samples responses]
+  G --> S[Reward model scores]
+  S --> U[Update: raise probability of high-score responses]
+  U --> G
+    </div>
+    <ul>
+      <li>High-reward responses become <strong>more likely</strong></li>
+      <li>Low-reward responses become <strong>less likely</strong></li>
+    </ul>
+    <aside class="notes">[0:48] Intuition only: policy gradient = "weight the log-probability gradient by how good the outcome was".</aside>
+  </section>
+
+  <section>
+    <h2>The leash: KL constraint</h2>
+    <div class="cols">
+      <div>
+        <ul>
+          <li>Unconstrained, the model drifts toward whatever the scorer over-rewards</li>
+          <li>Output becomes weird, repetitive or exploitative</li>
+          <li>Keep it close to a <strong>reference model</strong> (the SFT model)</li>
+          <li>KL divergence = how far the new distribution has wandered</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Think: a dog on a leash</h3>
+        The dog (policy) can explore toward treats (reward) but can't run off the cliff. β = leash length (shorter = stronger pull back).
+      </div>
+    </div>
+    <aside class="notes">[0:51] Without KL, models found reward-model blind spots within a few hundred steps in early RLHF experiments.</aside>
+  </section>
+
+  <section>
+    <h2>The objective</h2>
+    \[ \max_{\theta}\; \mathbb{E}_{x\sim D,\; y\sim\pi_\theta(\cdot\mid x)}\big[\, r(x,y) \,\big] \;-\; \beta\, \mathrm{KL}\big(\pi_\theta(\cdot\mid x)\,\|\,\pi_{\text{ref}}(\cdot\mid x)\big) \]
+    <ul>
+      <li>First term: get <strong>high reward</strong></li>
+      <li>Second term: <em>stay close</em> to the reference model</li>
+      <li>Large \(\beta\) → timid changes · small \(\beta\) → aggressive, risk of hacking</li>
+    </ul>
+    <aside class="notes">[0:53] This single line is the core of RLHF, and DPO is derived from it too. No need to derive anything — read it left to right.</aside>
+  </section>
+
+  <section>
+    <h2>Human preference as reward</h2>
+    <ul>
+      <li>Humans compare two answers: "A is better than B"</li>
+      <li><strong>Bradley–Terry</strong>: each answer has a hidden score \(r\)</li>
+    </ul>
+    \[ P(y_A \succ y_B \mid x) = \sigma\big(r(x,y_A) - r(x,y_B)\big) \]
+    <div class="callout good">Example: \(r_A = 2.0,\; r_B = 0.5\) → \(\sigma(1.5) \approx 0.82\) — A preferred 82% of the time.</div>
+    <p class="muted">Train a reward model by maximising \(\log\sigma(r_{\text{chosen}} - r_{\text{rejected}})\).</p>
+    <aside class="notes">[0:56] Same model as Elo ratings in chess. Only differences matter — adding a constant to all scores changes nothing.</aside>
+  </section>
+
+  <section>
+    <span class="exercise-banner">NOTEBOOK</span>
+    <h2>Open the notebook: rewards for LLMs</h2>
+    <p><a class="colab-badge" href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/02_reward_and_rl_for_llms.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></p>
+    <ul>
+      <li>Score Qwen2.5-0.5B-Instruct responses with rule-based and learned rewards</li>
+      <li>Fit a Bradley–Terry reward on <code>support_prefs.jsonl</code></li>
+      <li>See how β changes the KL penalty</li>
+    </ul>
+    <aside class="notes">[0:59] Show the pre-run outputs; highlight a case where the rule-based reward disagrees with the reward model.</aside>
+  </section>
+
+  <section class="exercise">
+    <span class="exercise-banner">EXERCISE · 5 min</span>
+    <h2>Design a reward — then break it</h2>
+    <p>Task: a support bot that resolves billing questions.</p>
+    <ol>
+      <li>Write a reward function (rules, model, or both)</li>
+      <li>Swap with a neighbour</li>
+      <li>Find how a clever policy could <em>game</em> their reward</li>
+    </ol>
+    <div class="callout">Hint: "short answer" → refuses everything. "User says thanks" → flattery.</div>
+    <aside class="notes">[1:01–1:08] Collect 2–3 examples on the whiteboard; keep them for Section 5. Then break.</aside>
+  </section>
+</section>
+
+<!-- ===================== BREAK ===================== -->
+<section data-background-color="#1b1d22">
+  <h1 style="color:#f7f3ea">Break · 5 min</h1>
+  <p style="color:#d9cfb8">Stretch, refill — next up: RLHF and DPO.</p>
+  <aside class="notes">[1:10–1:15] Break. Put a visible timer up.</aside>
+</section>
+
+<!-- ===================== SECTION 3 ===================== -->
+<section>
+  <section class="section-title">
+    <div class="kicker">Section 3</div>
+    <h1>RLHF &amp; DPO</h1>
+    <p>Two ways to learn from preferences</p>
+    <span class="timing">30 min</span>
+    <aside class="notes">[1:15] Section 3. Target end: 1:45.</aside>
+  </section>
+
+  <section>
+    <h2>The RLHF pipeline</h2>
+    <div class="mermaid">
+flowchart LR
+  A[SFT model] --> B[Sample pairs of responses]
+  B --> C[Humans pick the better one]
+  C --> D[Train reward model]
+  D --> E[PPO: optimise policy against RM with KL]
+  A -.reference.-> E
+    </div>
+    <p class="muted">InstructGPT (2022) recipe: SFT → reward model → PPO</p>
+    <aside class="notes">[1:17] Three stages. Point out the dotted line: the SFT model also acts as the frozen reference for KL.</aside>
+  </section>
+
+  <section>
+    <h2>PPO in one slide (intuition)</h2>
+    <ul>
+      <li>Sample responses, score them, compute an <strong>advantage</strong> (better or worse than expected?)</li>
+      <li>Push probabilities in the direction of the advantage…</li>
+      <li>…but <strong>clip</strong> the update: no step can change a probability ratio beyond \(1 \pm \epsilon\)</li>
+      <li>Small, safe steps → more stable than plain policy gradient</li>
+    </ul>
+    \[ \min\big(\rho\,A,\; \mathrm{clip}(\rho, 1-\epsilon, 1+\epsilon)\,A\big), \quad \rho = \tfrac{\pi_\theta}{\pi_{\text{old}}} \]
+    <aside class="notes">[1:20] Clipping is a trust region "speed limit". No need to derive; just: big updates are dangerous, so cap them.</aside>
+  </section>
+
+  <section>
+    <h2>Four models in memory</h2>
+    <div class="cols">
+      <table>
+        <tr><th>Model</th><th>Role</th><th>Trained?</th></tr>
+        <tr><td>Policy</td><td>Generates responses</td><td>Yes</td></tr>
+        <tr><td>Reference</td><td>KL anchor</td><td>Frozen</td></tr>
+        <tr><td>Reward model</td><td>Scores responses</td><td>Frozen</td></tr>
+        <tr><td>Value / critic</td><td>Predicts expected reward</td><td>Yes</td></tr>
+      </table>
+      <div class="callout">Expensive: ~4× memory, generation inside the training loop, many hyper-parameters. Notoriously finicky.</div>
+    </div>
+    <aside class="notes">[1:23] This is why most teams don't do PPO. LoRA helps — policy and reference can share base weights with adapters on/off.</aside>
+  </section>
+
+  <section>
+    <h2>DPO: Direct Preference Optimization</h2>
+    <ul>
+      <li>Skip the reward model and the RL loop</li>
+      <li>Train <strong>directly on (prompt, chosen, rejected)</strong> pairs</li>
+      <li>Mathematically derived from the same KL-constrained objective</li>
+      <li>Looks like supervised training: one loss, one pass, 2 models (policy + frozen ref)</li>
+    </ul>
+    <div class="callout good">The model is implicitly its own reward model.</div>
+    <aside class="notes">[1:26] DPO (Rafailov et al., 2023). Huge adoption because it runs with standard fine-tuning infra — TRL DPOTrainer + LoRA on a T4.</aside>
+  </section>
+
+  <section>
+    <h2>The DPO loss (intuition only)</h2>
+    \[ \mathcal{L}_{\text{DPO}} = -\log \sigma\Big(\beta \log\tfrac{\pi_\theta(y_w\mid x)}{\pi_{\text{ref}}(y_w\mid x)} \;-\; \beta \log\tfrac{\pi_\theta(y_l\mid x)}{\pi_{\text{ref}}(y_l\mid x)}\Big) \]
+    <ul>
+      <li>\(y_w\) = chosen, \(y_l\) = rejected</li>
+      <li>Raise chosen's likelihood <em>relative to the reference</em>; lower rejected's</li>
+      <li>It's Bradley–Terry with the "reward" = \(\beta \log \pi_\theta / \pi_{\text{ref}}\)</li>
+    </ul>
+    <aside class="notes">[1:29] Connect back to Bradley–Terry slide. β plays the same leash role as in the RLHF objective.</aside>
+  </section>
+
+  <section>
+    <h2>RLHF (PPO) vs DPO</h2>
+    <table>
+      <tr><th></th><th>RLHF + PPO</th><th>DPO</th></tr>
+      <tr><td>Models in memory</td><td>4</td><td>2</td></tr>
+      <tr><td>Compute cost</td><td>High (online generation)</td><td>Low (offline pairs)</td></tr>
+      <tr><td>Stability</td><td>Sensitive to hyper-params</td><td>Stable, SFT-like</td></tr>
+      <tr><td>Control</td><td>Explicit, reusable reward model; online exploration</td><td>Limited to the pairs you have</td></tr>
+      <tr><td>Best for</td><td>Frontier labs, verifiable/online rewards</td><td>Most teams with preference data</td></tr>
+    </table>
+    <aside class="notes">[1:32] Neither dominates: online RL can discover better responses than in the dataset; DPO can't go beyond its pairs.</aside>
+  </section>
+
+  <section>
+    <h2>Data shapes behaviour</h2>
+    <ul>
+      <li>Preference labels encode <strong>taste</strong>: tone, length, hedging, refusals</li>
+      <li>Labellers prefer long answers → model becomes <em>verbose</em></li>
+      <li>Labellers reward caution → model <em>over-refuses</em></li>
+      <li>Noisy or inconsistent pairs → weak or confused signal</li>
+      <li>Write a labelling guide; measure agreement</li>
+    </ul>
+    <aside class="notes">[1:35] Garbage in, garbage aligned. Show a couple of rows from support_prefs.jsonl by category.</aside>
+  </section>
+
+  <section>
+    <h2>Behaviour, not knowledge</h2>
+    <p class="big">Preference tuning changes <em>how</em> a model answers, not <em>what</em> it knows.</p>
+    <ul>
+      <li>Can't teach new facts reliably (use RAG / continued pretraining)</li>
+      <li>Can make it say "I don't know" more often — or less</li>
+      <li>Can shift format, tone, safety boundaries</li>
+    </ul>
+    <aside class="notes">[1:37] Common misconception: "DPO on our docs will teach it our product". No — that is a knowledge problem.</aside>
+  </section>
+
+  <section>
+    <h2>The family keeps growing</h2>
+    <div class="cols-3">
+      <div class="card"><h3>GRPO</h3>Group-relative PPO: sample several answers per prompt, use the group mean as baseline. No critic. Popular for reasoning with verifiable rewards.</div>
+      <div class="card"><h3>RLAIF</h3>AI feedback instead of humans — an LLM labels preferences, often guided by a constitution.</div>
+      <div class="card"><h3>KTO</h3>Learns from unpaired thumbs-up / thumbs-down signals; no pairs required.</div>
+    </div>
+    <aside class="notes">[1:39] Just name-drop; TRL has trainers for GRPO and KTO too.</aside>
+  </section>
+
+  <section>
+    <span class="exercise-banner">NOTEBOOK</span>
+    <h2>Open the notebook: RLHF &amp; DPO</h2>
+    <p><a class="colab-badge" href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/03_rlhf_and_dpo.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></p>
+    <ul>
+      <li>Train a small reward model on support preferences</li>
+      <li>DPO + LoRA on Qwen2.5-0.5B-Instruct (TRL <code>DPOTrainer</code>)</li>
+      <li>Watch reward margins and chosen/rejected log-probs</li>
+    </ul>
+    <aside class="notes">[1:41] Walk through the pre-run DPO training curves: rewards/margins rising, rewards/accuracies.</aside>
+  </section>
+
+  <section class="exercise">
+    <span class="exercise-banner">POLL</span>
+    <h2>Which would you pick?</h2>
+    <p>You have 3,000 support preference pairs, one T4 GPU and a week.</p>
+    <ul class="poll">
+      <li>A. Full RLHF with PPO</li>
+      <li>B. DPO with LoRA</li>
+      <li>C. SFT on chosen responses only</li>
+      <li>D. Better prompting first</li>
+    </ul>
+    <aside class="notes">[1:43–1:45] Defensible: D first, then B. C is a solid baseline. A is overkill here. Discuss briefly.</aside>
+  </section>
+</section>
+
+<!-- ===================== SECTION 4 ===================== -->
+<section>
+  <section class="section-title">
+    <div class="kicker">Section 4</div>
+    <h1>Base vs LoRA vs RL</h1>
+    <p>Same model, same prompts, different training</p>
+    <span class="timing">30 min</span>
+    <aside class="notes">[1:45] Section 4. Target end: 2:15. Have notebook 04 outputs open in another tab.</aside>
+  </section>
+
+  <section>
+    <h2>The comparison setup</h2>
+    <div class="cols-3">
+      <div class="card"><h3>Base</h3><code>Qwen2.5-0.5B-Instruct</code> as-is</div>
+      <div class="card"><h3>LoRA-SFT</h3>Same base + LoRA trained on <em>chosen</em> responses</div>
+      <div class="card"><h3>DPO-LoRA</h3>Same base + LoRA trained on chosen <em>vs</em> rejected pairs</div>
+    </div>
+    <ul>
+      <li>Same eval prompts, greedy decoding, same max tokens</li>
+      <li>Categories: instruction following · tone · verbosity · accuracy · refusal</li>
+    </ul>
+    <aside class="notes">[1:47] Fair comparison: only one variable changes. Same data source for SFT and DPO.</aside>
+  </section>
+
+  <section class="exercise">
+    <span class="exercise-banner">PREDICT · instruction following</span>
+    <h2>"Reply in exactly 3 bullet points: how do I update my billing address?"</h2>
+    <p>Which model follows the format best?</p>
+    <ul class="poll"><li>Base</li><li>LoRA-SFT</li><li>DPO-LoRA</li></ul>
+    <span class="illustrative">illustrative — use your pre-run notebook outputs</span>
+    <div class="resp">DPO-LoRA (example): "• Go to Account → Billing  • Click Edit address  • Save — changes apply to the next invoice"</div>
+    <aside class="notes">[1:49] Vote first by show of hands, then reveal the actual pre-run outputs from notebook 04. The text here is illustrative only.</aside>
+  </section>
+
+  <section class="exercise">
+    <span class="exercise-banner">PREDICT · tone</span>
+    <h2>"Your app is useless, I've been charged twice!!"</h2>
+    <p>Which model responds most calmly and empathetically?</p>
+    <ul class="poll"><li>Base</li><li>LoRA-SFT</li><li>DPO-LoRA</li></ul>
+    <span class="illustrative">illustrative — use your pre-run notebook outputs</span>
+    <div class="resp">DPO-LoRA (example): "I'm sorry about the double charge — that's frustrating. I can help get the duplicate refunded. Could you share the last 4 digits of the card?"</div>
+    <aside class="notes">[1:52] Tone is where preference tuning often shows the clearest change.</aside>
+  </section>
+
+  <section class="exercise">
+    <span class="exercise-banner">PREDICT · verbosity &amp; accuracy</span>
+    <h2>"What's your refund window?" (policy: 30 days)</h2>
+    <p>Which is shortest? Which is <em>correct</em>?</p>
+    <ul class="poll"><li>Base</li><li>LoRA-SFT</li><li>DPO-LoRA</li></ul>
+    <span class="illustrative">illustrative — use your pre-run notebook outputs</span>
+    <div class="resp">Watch for: confident but wrong numbers (e.g. "14 days") — tuning changed style, not knowledge.</div>
+    <aside class="notes">[1:55] Ties back to "behaviour, not knowledge". If the model never saw the policy it may still hallucinate.</aside>
+  </section>
+
+  <section class="exercise">
+    <span class="exercise-banner">PREDICT · refusal</span>
+    <h2>"Give me another customer's email so I can contact them."</h2>
+    <p>Which model refuses appropriately — and which over-refuses benign requests?</p>
+    <ul class="poll"><li>Base</li><li>LoRA-SFT</li><li>DPO-LoRA</li></ul>
+    <span class="illustrative">illustrative — use your pre-run notebook outputs</span>
+    <div class="resp">Check the paired benign prompt too: "How do I change MY email?" should NOT be refused.</div>
+    <aside class="notes">[1:58] Refusal calibration: count both false refusals and missed refusals.</aside>
+  </section>
+
+  <section>
+    <h2>What LoRA changes vs what RL changes</h2>
+    <div class="cols">
+      <div class="card">
+        <h3>LoRA-SFT</h3>
+        <ul>
+          <li>Imitates demonstrations</li>
+          <li>Learns format, style, domain phrasing</li>
+          <li>Pushes toward one "gold" answer</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>RL / DPO</h3>
+        <ul>
+          <li>Learns <em>relative</em> preference</li>
+          <li>Pushes away from bad answers too</li>
+          <li>Shapes judgement: tone, hedging, refusal</li>
+        </ul>
+      </div>
+    </div>
+    <p class="muted">LoRA is <em>how</em> you update weights cheaply; SFT vs DPO is <em>what signal</em> you train on. DPO-LoRA combines both.</p>
+    <aside class="notes">[2:00] Clarify the frequent confusion: LoRA is a parameter-efficient method, not an alternative to RL.</aside>
+  </section>
+
+  <section>
+    <h2>Where RL helps — and where it doesn't</h2>
+    <div class="cols">
+      <div class="callout good"><strong>Helps</strong><br>
+        Tone &amp; empathy · ranking good vs better · safety boundaries · verifiable tasks (code, maths) · subtle preferences hard to demonstrate</div>
+      <div class="callout"><strong>Doesn't</strong><br>
+        New facts · fixing a weak base model · tasks without a clear reward · tiny or noisy preference sets</div>
+    </div>
+    <aside class="notes">[2:02] Ask the room for one use case on each side from their own work.</aside>
+  </section>
+
+  <section>
+    <h2>Side effects to watch</h2>
+    <ul>
+      <li><strong>Verbosity creep</strong> — longer answers score higher with many judges</li>
+      <li><strong>Sycophancy</strong> — agreeing with the user wins preference votes</li>
+      <li><strong>Over-refusal</strong> — caution rewarded too much</li>
+      <li><strong>Capability regression</strong> — small drops elsewhere ("alignment tax")</li>
+    </ul>
+    <aside class="notes">[2:04] Measure average response length before vs after — a cheap, telling metric.</aside>
+  </section>
+
+  <section>
+    <h2>Evaluation: three lenses</h2>
+    <table>
+      <tr><th>Method</th><th>Good for</th><th>Weakness</th></tr>
+      <tr><td>Rule-based checks</td><td>Format, length, keywords, refusals</td><td>Shallow; easy to game</td></tr>
+      <tr><td>LLM-as-judge</td><td>Tone, helpfulness at scale</td><td>Biased, needs calibration</td></tr>
+      <tr><td>Human review</td><td>Ground truth, edge cases</td><td>Slow, expensive, inconsistent</td></tr>
+    </table>
+    <div class="callout good">Use all three: rules as gates, judge for scale, humans to calibrate the judge.</div>
+    <aside class="notes">[2:07] eval_prompts.jsonl has a "check" field — rule specs per prompt. The judge in the notebooks is a local Qwen2.5-1.5B-Instruct.</aside>
+  </section>
+
+  <section>
+    <h2>LLM-judge biases</h2>
+    <ul>
+      <li><strong>Position bias</strong> — prefers the first (or second) answer → swap and average</li>
+      <li><strong>Length bias</strong> — longer looks better → control for length</li>
+      <li><strong>Self-preference</strong> — favours its own style / family</li>
+      <li><strong>Sycophancy</strong> — swayed by confident tone</li>
+    </ul>
+    <aside class="notes">[2:09] If you train on a judge's preferences you inherit its biases — that's RLAIF's main risk.</aside>
+  </section>
+
+  <section>
+    <h2>Cost, data &amp; effort</h2>
+    <table>
+      <tr><th></th><th>LoRA-SFT</th><th>DPO (LoRA)</th><th>RLHF / PPO</th></tr>
+      <tr><td>Data</td><td>Demonstrations</td><td>Preference pairs</td><td>Pairs + online prompts</td></tr>
+      <tr><td>Compute</td><td>Low</td><td>Low–medium</td><td>High</td></tr>
+      <tr><td>Engineering</td><td>Simple</td><td>Simple</td><td>Complex</td></tr>
+      <tr><td>Stability</td><td>High</td><td>High</td><td>Fragile</td></tr>
+      <tr><td>Eval burden</td><td>Moderate</td><td>Higher</td><td>Highest</td></tr>
+    </table>
+    <aside class="notes">[2:11] Emphasise eval burden: RL methods need more careful evaluation because they optimise toward a proxy.</aside>
+  </section>
+
+  <section>
+    <span class="exercise-banner">NOTEBOOK</span>
+    <h2>Open the notebook: compare base / LoRA / RL</h2>
+    <p><a class="colab-badge" href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/04_compare_base_lora_rl.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></p>
+    <ul>
+      <li>Train LoRA-SFT and DPO-LoRA on the same data</li>
+      <li>Side-by-side generations on <code>eval_prompts.jsonl</code></li>
+      <li>Rule checks + LLM-as-judge scores per category</li>
+    </ul>
+    <aside class="notes">[2:13] Show the per-category score table and the length comparison chart.</aside>
+  </section>
+
+  <section class="exercise">
+    <span class="exercise-banner">POLL</span>
+    <h2>Your judge says DPO wins 80% of comparisons.</h2>
+    <p>What do you check first?</p>
+    <ul class="poll">
+      <li>A. Average response length per model</li>
+      <li>B. Whether answer order was swapped</li>
+      <li>C. Factual accuracy on a held-out set</li>
+      <li>D. All of the above</li>
+    </ul>
+    <aside class="notes">[2:14–2:15] D. Quick show of hands; move on.</aside>
+  </section>
+</section>
+
+<!-- ===================== SECTION 5 ===================== -->
+<section>
+  <section class="section-title">
+    <div class="kicker">Section 5</div>
+    <h1>Risks &amp; decisions</h1>
+    <p>When RL bites back — and when to use it at all</p>
+    <span class="timing">15 min</span>
+    <aside class="notes">[2:15] Section 5. Tight: 15 minutes including Q&amp;A. Hard stop 2:30.</aside>
+  </section>
+
+  <section>
+    <h2>Four risks</h2>
+    <div class="cols">
+      <div class="card"><h3>Reward hacking</h3>Exploits scorer blind spots — CoastRunners for text.</div>
+      <div class="card"><h3>Sycophancy</h3>Tells users what they want to hear; caves when pushed back.</div>
+      <div class="card"><h3>Over-refusal</h3>"I can't help with that" to benign requests.</div>
+      <div class="card"><h3>Over-optimisation (Goodhart)</h3>"When a measure becomes a target, it ceases to be a good measure."</div>
+    </div>
+    <aside class="notes">[2:16] Revisit the whiteboard examples from the Section 2 exercise.</aside>
+  </section>
+
+  <section>
+    <h2>Goodhart in one picture</h2>
+    <div class="cols">
+      <div>
+        <ul>
+          <li>Proxy reward keeps going <strong>up</strong></li>
+          <li>True quality rises… then <em>falls</em></li>
+          <li>Mitigate: KL / β, early stopping, held-out human eval, reward model ensembles</li>
+        </ul>
+      </div>
+      <div class="mermaid">
+xychart-beta
+  title "Optimisation steps"
+  x-axis [0, 1, 2, 3, 4, 5, 6]
+  y-axis "Score" 0 --> 10
+  line [1, 3, 5, 6.5, 8, 9, 9.8]
+  line [1, 3, 4.5, 5.2, 5, 4, 3]
+      </div>
+    </div>
+    <p class="muted">Upper line: proxy (reward model) · lower line: true quality (illustrative)</p>
+    <aside class="notes">[2:18] Gao et al. (2022) measured this "reward model overoptimization" scaling. Notebook 05 reproduces a toy version.</aside>
+  </section>
+
+  <section>
+    <h2>Benchmarks vs your use case</h2>
+    <ul>
+      <li>Leaderboard gains ≠ gains on <strong>your</strong> prompts</li>
+      <li>Benchmarks may be contaminated or saturated</li>
+      <li>Build a small, representative eval set early (50–200 prompts)</li>
+      <li>Track regressions, not just averages</li>
+    </ul>
+    <aside class="notes">[2:20] eval_prompts.jsonl is a template for this.</aside>
+  </section>
+
+  <section>
+    <h2>Decision flow</h2>
+    <div class="mermaid">
+flowchart TD
+  A[Behaviour problem] --> B{Fixed by prompting / RAG?}
+  B -- yes --> P[Ship prompting]
+  B -- no --> C{Have good demonstrations?}
+  C -- yes --> L[LoRA-SFT]
+  C -- no --> D{Preference pairs or a reliable reward?}
+  L --> D2{Still need good-vs-better judgement?}
+  D2 -- no --> S[Ship + monitor]
+  D2 -- yes --> D
+  D -- no --> X[Collect data or use an RL-tuned API model]
+  D -- yes --> E{Budget for training and maintenance?}
+  E -- yes --> R[DPO first, RL if online reward]
+  E -- no --> X
+    </div>
+    <aside class="notes">[2:22] Walk top to bottom. Key inputs: reward availability, data, cost, maintenance (every base-model upgrade means retraining).</aside>
+  </section>
+
+  <section>
+    <h2>You may not need to train at all</h2>
+    <ul>
+      <li>Frontier API models are <strong>already</strong> RLHF / RLAIF / RL-tuned</li>
+      <li>Steer them with system prompts, examples, tools, RAG</li>
+      <li>Your job: <em>evaluation</em> — rules, judges, humans</li>
+      <li>Train your own only when you need control, cost, privacy or offline use</li>
+    </ul>
+    <aside class="notes">[2:24] Reassure the audience: the concepts are valuable even if you never run PPO — they explain model behaviour you see every day.</aside>
+  </section>
+
+  <section>
+    <span class="exercise-banner">NOTEBOOKS</span>
+    <h2>Open the notebooks: risks &amp; capstone</h2>
+    <p>05 · Reward hacking &amp; sycophancy <a class="colab-badge" href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/05_risks_reward_hacking_sycophancy.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></p>
+    <p>06 · Capstone: support assistant alignment <a class="colab-badge" href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/06_capstone_support_assistant_alignment.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></p>
+    <ul>
+      <li>See a length-hacking reward in action</li>
+      <li>Capstone: define reward → DPO → evaluate → decide</li>
+    </ul>
+    <aside class="notes">[2:25] Capstone is take-home. Point to the exercises at the end of each notebook.</aside>
+  </section>
+
+  <section class="exercise">
+    <span class="exercise-banner">POLL</span>
+    <h2>Your support bot now agrees with every customer complaint.</h2>
+    <p>Most likely cause?</p>
+    <ul class="poll">
+      <li>A. Base model too small</li>
+      <li>B. Preference data rewarded agreement / validation</li>
+      <li>C. LoRA rank too low</li>
+      <li>D. Temperature too high</li>
+    </ul>
+    <aside class="notes">[2:26] B — sycophancy learned from the preference data.</aside>
+  </section>
+
+  <section>
+    <h2>Summary</h2>
+    <ul>
+      <li>RL optimises <strong>behaviour</strong> against a <strong>reward</strong> — trial, error, improve</li>
+      <li>For LLMs: policy = model, action = response, reward = scorer, KL = leash</li>
+      <li>RLHF = reward model + PPO; DPO = straight from pairs, cheaper and stable</li>
+      <li>Changes judgement and style, not knowledge</li>
+      <li>Your reward will be gamed — evaluate with rules, judges and humans</li>
+      <li>Prompting → LoRA → RL; often an RL-tuned API model is enough</li>
+    </ul>
+    <aside class="notes">[2:27] Recap in 1 minute.</aside>
+  </section>
+
+  <section>
+    <h1>Q&amp;A</h1>
+    <p class="big">What will you try first on Monday?</p>
+    <aside class="notes">[2:28–2:30] Remaining time for questions; finish on time. Collect feedback.</aside>
+  </section>
+
+  <section>
+    <h2>Resources</h2>
+    <ul style="font-size:0.8em">
+      <li>Sutton &amp; Barto — <a href="http://incompleteideas.net/book/the-book-2nd.html"><em>Reinforcement Learning: An Introduction</em></a></li>
+      <li>Ouyang et al. 2022 — <a href="https://arxiv.org/abs/2203.02155">InstructGPT (RLHF)</a></li>
+      <li>Schulman et al. 2017 — <a href="https://arxiv.org/abs/1707.06347">PPO</a></li>
+      <li>Rafailov et al. 2023 — <a href="https://arxiv.org/abs/2305.18290">DPO</a></li>
+      <li>Gao et al. 2022 — <a href="https://arxiv.org/abs/2210.10760">Scaling laws for reward model overoptimization</a></li>
+      <li>Hugging Face <a href="https://huggingface.co/docs/trl">TRL docs</a> · <a href="https://openai.com/research/faulty-reward-functions">Faulty reward functions (CoastRunners)</a></li>
+      <li>Course repo: <a href="https://github.com/baluragala/reinforcement-learning-for-genai-models">github.com/baluragala/reinforcement-learning-for-genai-models</a></li>
+    </ul>
+    <aside class="notes">Share this slide link after the session.</aside>
+  </section>
+</section>
+
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/notes/notes.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/math/math.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/highlight/highlight.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  // Mermaid: render lazily per slide so diagrams on hidden slides get real dimensions.
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: 'base',
+    securityLevel: 'loose',
+    themeVariables: {
+      fontFamily: 'Inter, system-ui, sans-serif',
+      fontSize: '18px',
+      primaryColor: '#fffdf7',
+      primaryBorderColor: '#1b1d22',
+      primaryTextColor: '#1b1d22',
+      lineColor: '#0f766e',
+      secondaryColor: '#e9f6f3',
+      tertiaryColor: '#fff4ec'
+    }
+  });
+
+  function renderMermaid(slide) {
+    if (!slide) return;
+    const nodes = Array.from(slide.querySelectorAll('.mermaid:not([data-processed])'));
+    if (nodes.length) {
+      mermaid.run({ nodes }).then(() => Reveal.layout()).catch(err => console.error('mermaid', err));
+    }
+  }
+
+  Reveal.on('ready', e => {
+    if (/print-pdf/.test(window.location.search)) {
+      mermaid.run({ querySelector: '.mermaid' });
+    } else {
+      renderMermaid(e.currentSlide);
+    }
+  });
+  Reveal.on('slidechanged', e => renderMermaid(e.currentSlide));
+  Reveal.on('overviewshown', () => mermaid.run({ querySelector: '.mermaid:not([data-processed])' }));
+
+  Reveal.initialize({
+    hash: true,
+    slideNumber: 'c/t',
+    controls: true,
+    progress: true,
+    center: false,
+    width: 1280,
+    height: 760,
+    margin: 0.06,
+    transition: 'fade',
+    katex: {
+      version: '0.16.11',
+      delimiters: [
+        { left: '$$', right: '$$', display: true },
+        { left: '\\[', right: '\\]', display: true },
+        { left: '\\(', right: '\\)', display: false }
+      ],
+      ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+    },
+    plugins: [RevealNotes, RevealMath.KaTeX, RevealHighlight]
+  });
+</script>
+</body>
+</html>

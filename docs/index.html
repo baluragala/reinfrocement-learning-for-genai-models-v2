@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reinforcement Learning for GenAI Models</title>
+  <meta name="description" content="2.5-hour instructor-led session: RL fundamentals, rewards for LLMs, RLHF and DPO, comparing base vs LoRA vs RL, risks, and a capstone.">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="landing">
+  <main class="wrap">
+    <div class="kicker">Instructor-led session · 2.5 hours</div>
+    <h1>Reinforcement Learning for GenAI Models</h1>
+    <p>From trial-and-error fundamentals to RLHF, DPO and the practical trade-offs of aligning a language model. Every demo runs on a free Colab T4 with <code>Qwen/Qwen2.5-0.5B-Instruct</code>.</p>
+    <p>
+      <a class="btn" href="slides.html">Open the slide deck &rarr;</a>
+      <a class="btn alt" href="https://github.com/baluragala/reinforcement-learning-for-genai-models">GitHub repository</a>
+    </p>
+    <p class="meta"><small>Tip: in the deck press <code>S</code> for speaker notes, <code>Esc</code> for the overview, <code>F</code> for full screen.</small></p>
+
+    <h2>Notebooks</h2>
+    <ul class="modules">
+      <li><span><span class="num">01</span>RL fundamentals <span class="meta">— agents, rewards, return, ε-greedy</span></span>
+        <a href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/01_rl_fundamentals.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></li>
+      <li><span><span class="num">02</span>Reward &amp; RL for LLMs <span class="meta">— scoring responses, KL leash, Bradley–Terry</span></span>
+        <a href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/02_reward_and_rl_for_llms.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></li>
+      <li><span><span class="num">03</span>RLHF &amp; DPO <span class="meta">— reward model, PPO intuition, DPO with LoRA</span></span>
+        <a href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/03_rlhf_and_dpo.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></li>
+      <li><span><span class="num">04</span>Base vs LoRA vs RL <span class="meta">— same prompts, side-by-side evaluation</span></span>
+        <a href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/04_compare_base_lora_rl.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></li>
+      <li><span><span class="num">05</span>Risks: reward hacking &amp; sycophancy <span class="meta">— Goodhart in action</span></span>
+        <a href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/05_risks_reward_hacking_sycophancy.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></li>
+      <li><span><span class="num">06</span>Capstone: support assistant alignment <span class="meta">— end-to-end</span></span>
+        <a href="https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/06_capstone_support_assistant_alignment.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a></li>
+    </ul>
+
+    <h2>Agenda</h2>
+    <ol>
+      <li>RL fundamentals and where RL fits in the LLM lifecycle — 40 min</li>
+      <li>Rewards and RL for language models — 30 min</li>
+      <li>Break — 5 min</li>
+      <li>RLHF and DPO — 30 min</li>
+      <li>Comparing base, LoRA-SFT and RL-tuned models — 30 min</li>
+      <li>Risks, decision framework and wrap-up — 15 min</li>
+    </ol>
+
+    <footer>
+      Notebooks use free Colab GPUs; no paid API required.
+      Source: <a href="https://github.com/baluragala/reinforcement-learning-for-genai-models">github.com/baluragala/reinforcement-learning-for-genai-models</a>
+    </footer>
+  </main>
+</body>
+</html>
