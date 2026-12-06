@@ -1,6 +1,6 @@
 # Lab 02 — Rewards, Best-of-N, KL and Reward Hacking
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/02_reward_and_rl_for_llms.ipynb) `NOTEBOOKS/02_reward_and_rl_for_llms.ipynb`
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/baluragala/reinfrocement-learning-for-genai-models-v2/blob/main/NOTEBOOKS/02_reward_and_rl_for_llms.ipynb) `NOTEBOOKS/02_reward_and_rl_for_llms.ipynb`
 
 ## Objective
 Treat `Qwen/Qwen2.5-0.5B-Instruct` as an RL policy: sample responses, score them with rule-based rewards and a

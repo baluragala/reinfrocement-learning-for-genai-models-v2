@@ -1,7 +1,7 @@
 # Slides & landing page (GitHub Pages)
 
 This folder is served by GitHub Pages at
-https://baluragala.github.io/reinforcement-learning-for-genai-models/
+https://baluragala.github.io/reinfrocement-learning-for-genai-models-v2/
 
 | File | Purpose |
 |------|---------|

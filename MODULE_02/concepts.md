@@ -1,6 +1,6 @@
 # Module 2 — Reward and RL for LLMs (30 min)
 
-> Notebook: `NOTEBOOKS/02_reward_and_rl_for_llms.ipynb` [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models/blob/main/NOTEBOOKS/02_reward_and_rl_for_llms.ipynb)
+> Notebook: `NOTEBOOKS/02_reward_and_rl_for_llms.ipynb` [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/baluragala/reinfrocement-learning-for-genai-models-v2/blob/main/NOTEBOOKS/02_reward_and_rl_for_llms.ipynb)
 > Lab: [labs/lab02.md](labs/lab02.md) · Code: [examples/reward_functions.py](examples/reward_functions.py), [examples/kl_toy.py](examples/kl_toy.py)
 
 **Learning objectives**

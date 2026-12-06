@@ -11,7 +11,7 @@ from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
 ROOT = Path(__file__).resolve().parents[2]          # course-material/
 OUT = ROOT / "NOTEBOOKS" / "02_reward_and_rl_for_llms.ipynb"
 BADGE = ("[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)]"
-         "(https://colab.research.google.com/github/baluragala/reinforcement-learning-for-genai-models"
+         "(https://colab.research.google.com/github/baluragala/reinfrocement-learning-for-genai-models-v2"
          "/blob/main/NOTEBOOKS/02_reward_and_rl_for_llms.ipynb)")
 
 cells = []
