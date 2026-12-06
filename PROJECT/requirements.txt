@@ -1,0 +1,14 @@
+# Runtime (torch is preinstalled on Colab; install a CUDA build locally as needed)
+transformers>=4.46,<5
+trl>=0.12,<0.20
+peft>=0.13
+datasets>=3.0
+accelerate>=1.0
+pyyaml>=6.0
+pandas
+numpy
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27
+# Tests
+pytest>=8.0
